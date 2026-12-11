@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dead Channel</title>
+<meta name="claude:search" content="An immersive cyberpunk reading room for William Gibson's Neuromancer: load your own copy and read it over animated backdrops that change with the setting, with synthesised ambient sound, words that glitch and react, a codex of terms, character dossiers with a relationship web, a story map and 1984-versus-today notes. Works like an e-reader with bookmarks and a phrase-by-phrase burst mode.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,500;0,600;1,500&family=IBM+Plex+Serif:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: gritty, late-night, a little hostile; a reader that feels like hardware.
+   IDEA: a cyberdeck reading terminal: the book scrolls over whatever the story's location looks like, and the deck reacts.
+   PICTURE: full-bleed generative backdrops per setting (Chiba neon, Sprawl static, Istanbul, Freeside, Zion, Straylight, matrix, beach).
+   COLOUR and TYPE: near-black glass, text in cold white, accent follows the scene; Chakra Petch for hardware labels, IBM Plex Serif to read, Plex Mono when jacked in.
+   LAYOUT: one reading column centred over the backdrop, a thin HUD on top, transport dock on the bottom, drawers slide over from the right. */
+:root{color-scheme:dark;--ink:#06070a;--glass:rgba(10,12,16,.74);--glass2:rgba(16,19,25,.92);--paper:#e7eaee;--dim:rgba(231,234,238,.58);--hair:rgba(231,234,238,.14);
+ --acc:#29e3ff;--acc2:#ff3d8b;--lore:#8fe9ff;--cue:#ff5fa2;--f-ui:"Chakra Petch",ui-sans-serif,system-ui,sans-serif;--f-body:"IBM Plex Serif",Georgia,serif;--f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;--line:40%}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:var(--ink);color:var(--paper);font:16px/1.55 var(--f-body);overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mode="scroll" data-scene="title">
+
+<style>
+#bg{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+.scan{position:fixed;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+.scrim{position:fixed;inset:0;z-index:1;pointer-events:none;transition:background 1s;background:radial-gradient(ellipse 46rem 120% at 50% 50%,rgba(6,7,10,.78),rgba(6,7,10,.5) 60%,rgba(6,7,10,.15))}
+body.jacked .scrim{background:radial-gradient(ellipse 44rem 120% at 50% 50%,rgba(1,6,4,.9),rgba(1,6,4,.62) 60%,rgba(1,6,4,.2))}
+body[data-mode="burst"] .scrim{background:radial-gradient(ellipse 60% 40% at 50% 50%,rgba(6,7,10,.78),rgba(6,7,10,.25) 75%,rgba(6,7,10,.05))}
+.stim{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .8s;box-shadow:inset 0 0 22vmin rgba(255,40,90,.5);background:radial-gradient(ellipse at center,transparent 55%,rgba(255,40,90,.18))}
+body.stim-on .stim{opacity:1;animation:beat .86s infinite}
+@keyframes beat{0%,100%{opacity:1}15%{opacity:.7}30%{opacity:1}}
+body.shake #reader{animation:shk .45s}
+@keyframes shk{20%{transform:translate(3px,-2px)}40%{transform:translate(-3px,2px)}60%{transform:translate(2px,1px)}80%{transform:translate(-1px,-1px)}}
+.jackfx{position:fixed;inset:0;z-index:20;pointer-events:none;opacity:0;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(61,255,162,.0) 0 3deg,rgba(61,255,162,.55) 3deg 3.6deg);mask:radial-gradient(circle,transparent 8%,#000 60%);-webkit-mask:radial-gradient(circle,transparent 8%,#000 60%)}
+.jackfx.go{animation:jack 1s ease-in forwards}
+@keyframes jack{0%{opacity:0;transform:scale(2.4)}35%{opacity:1}100%{opacity:0;transform:scale(.2)}}
+</style>
+<canvas id="bg" aria-hidden="true"></canvas><div class="scrim"></div><div class="scan"></div><div class="stim"></div><div class="jackfx" id="jackfx"></div>
+
+<style>
+.progress{position:fixed;top:0;left:0;right:0;height:2px;z-index:12;pointer-events:none}
+.progress i{display:block;height:2px;width:0;background:var(--acc);box-shadow:0 0 8px var(--acc);transition:width .25s linear}
+.hud{position:fixed;top:0;left:0;right:0;z-index:8;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+ padding:calc(env(safe-area-inset-top,0px) + 12px) max(14px,env(safe-area-inset-right,0px)) 30px max(14px,env(safe-area-inset-left,0px));
+ background:linear-gradient(rgba(6,7,10,.9),rgba(6,7,10,0));pointer-events:none}
+.hud>*{pointer-events:auto}
+.loc{display:flex;align-items:center;gap:10px;font-family:var(--f-ui);font-size:13px;line-height:1.2;margin-right:auto}
+.loc .dot{width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc);flex:none;animation:blink 2.4s infinite}
+@keyframes blink{50%{opacity:.35}}
+.loc b{font-weight:600;font-size:15px;letter-spacing:.02em}
+.loc span{color:var(--dim)}
+.loc .mode{border:1px solid var(--acc);color:var(--acc);padding:2px 7px;border-radius:3px;font-size:12px}
+.btn{font-family:var(--f-ui);font-size:14px;font-weight:500;min-height:40px;padding:0 14px;border-radius:4px;border:1px solid var(--hair);background:var(--glass);color:var(--paper);cursor:pointer;display:inline-flex;align-items:center;gap:8px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);white-space:nowrap}
+.btn:hover{border-color:var(--acc);color:#fff}
+.btn.hot{border-color:var(--acc);color:var(--acc)}
+.btn .n{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:1260px){.tools .lbl{display:none}.tools .btn{padding:0 11px}}
+@media (max-width:760px){.loc span.sub{display:none}}
+.loc>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn svg{width:16px;height:16px;flex:none}
+.uib{display:none}
+@media (max-width:700px){
+ .uib{display:inline-flex;width:44px;padding:0;justify-content:center;border-color:var(--acc);color:var(--acc)}
+ body.ui .uib{background:var(--acc);color:var(--ink)}
+ body:not(.ui) .tools,body:not(.ui) .dock,body:not(.ui) .loc .mode{display:none}
+ body:not(.ui) .hud{padding-bottom:14px;background:linear-gradient(rgba(6,7,10,.85),rgba(6,7,10,0))}
+ .hud{flex-wrap:wrap}.loc{flex:1}
+ body.ui .hud{background:rgba(6,7,10,.94);padding-bottom:12px;border-bottom:1px solid var(--hair)}
+ .tools{order:3;width:100%;justify-content:space-between}
+ body:not(.ui) #burst .ctx{bottom:calc(env(safe-area-inset-bottom,0px) + 20px)}
+}
+</style>
+<div class="progress"><i id="prog"></i></div>
+<header class="hud">
+ <div class="loc" aria-live="polite"><i class="dot"></i><div><b id="loc-name">Dead Channel</b> <span class="sub" id="loc-sub">· reading terminal</span></div><span class="mode" id="loc-mode">Idle</span></div>
+ <button class="btn uib" id="b-ui" type="button" aria-pressed="false" aria-label="Show controls" title="Controls"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="2.5" width="4" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.5" y="9.5" width="4" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="9.5" y="9.5" width="4" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+ <nav class="tools" aria-label="Reader tools">
+  <button class="btn" id="b-open" type="button" title="Open book" aria-label="Open book"><svg viewBox="0 0 16 16"><path d="M2 3h5l1 2h6v8H2z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">Open book</span></button>
+  <button class="btn" id="b-codex" type="button" title="Codex" aria-label="Codex"><svg viewBox="0 0 16 16"><path d="M3 2h9v12H3zM6 5h4M6 8h4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">Codex</span><span class="n" id="n-codex">0</span></button>
+  <button class="btn" id="b-crew" type="button" title="Dossiers" aria-label="Dossiers"><svg viewBox="0 0 16 16"><circle cx="4" cy="4" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="5" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="7" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 5l4 0M5 6l1.5 4.5M11 7l-3 3.5" stroke="currentColor" stroke-width="1.2"/></svg><span class="lbl">Dossiers</span></button>
+  <button class="btn" id="b-map" type="button" title="Map" aria-label="Map"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 8h12M8 2c-3 3-3 9 0 12M8 2c3 3 3 9 0 12" fill="none" stroke="currentColor" stroke-width="1.1"/></svg><span class="lbl">Map</span></button>
+  <button class="btn" id="b-notes" type="button" title="1984 to now" aria-label="1984 to now"><svg viewBox="0 0 16 16"><path d="M2 11l4-6 3 4 2-3 3 5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><span class="lbl">1984 → now</span></button>
+  <button class="btn" id="b-marks" type="button" title="Bookmarks" aria-label="Bookmarks"><svg viewBox="0 0 16 16"><path d="M4 2h8v12l-4-3-4 3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span class="lbl">Bookmarks</span><span class="n" id="n-marks">0</span></button>
+  <button class="btn" id="b-set" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="4" r="1.6" fill="var(--ink)" stroke="currentColor"/><circle cx="10" cy="8" r="1.6" fill="var(--ink)" stroke="currentColor"/><circle cx="5" cy="12" r="1.6" fill="var(--ink)" stroke="currentColor"/></svg></button>
+ </nav>
+</header>
+
+<style>
+#reader{position:relative;z-index:2;padding:30vh max(16px,env(safe-area-inset-right,0px)) 62vh max(16px,env(safe-area-inset-left,0px))}
+.col{max-width:37rem;margin:0 auto;position:relative}
+.cover{padding-bottom:14vh}
+.cover .kick{font-family:var(--f-ui);font-size:14px;color:var(--acc);margin:0}
+.cover h1{font-family:var(--f-ui);font-weight:600;font-size:clamp(44px,9vw,92px);line-height:.95;margin:.25em 0 .35em;letter-spacing:-.01em;text-wrap:balance;text-shadow:2px 0 0 rgba(255,61,139,.55),-2px 0 0 rgba(41,227,255,.55)}
+.cover p{color:var(--dim);font-size:17px;max-width:32rem;margin:0 0 1.3em}
+.cover .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.cover .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-family:var(--f-ui);font-size:13px;color:var(--dim)}
+.lg-lore{color:var(--paper);border-bottom:1px solid var(--lore)}.lg-cue{color:var(--paper);border-bottom:1px dotted var(--cue)}
+.lg-note{color:var(--acc)}
+.chap{padding-bottom:8vh}
+.chap h2{font-family:var(--f-ui);font-weight:600;font-size:clamp(30px,5vw,46px);line-height:1.05;margin:0 0 .2em;text-wrap:balance}
+.chap .part{font-family:var(--f-ui);color:var(--acc);font-size:14px;margin:0 0 .4em}
+.chap .meta{font-family:var(--f-ui);color:var(--dim);font-size:13px;margin:0 0 3.2em}
+#reader p.t{font-size:clamp(18px,1rem + .4vw,21px);line-height:1.75;margin:0 0 1.25em;text-shadow:0 1px 12px rgba(0,0,0,.7);position:relative;transition:opacity .4s,color .6s;hyphens:auto;overflow-wrap:break-word}
+#reader p.t.dim{opacity:.55}
+body.jacked #reader p.t{font-family:var(--f-mono);font-size:clamp(16px,.9rem + .35vw,19px);line-height:1.8;color:#d9ffe9;text-shadow:0 0 10px rgba(61,255,162,.25),0 1px 10px #000}
+body.jacked{--acc:#3dffa2}
+.sep{text-align:center;color:var(--acc);letter-spacing:.8em;margin:1.4em 0 2.4em;opacity:.7}
+.w.lore{border-bottom:1px solid rgba(143,233,255,.45);cursor:pointer}
+.w.lore:hover,.w.lore:focus-visible{color:var(--lore);border-bottom-color:var(--lore)}
+body.nolore .w.lore{border-bottom-color:transparent}
+.w.cue{border-bottom:1px dotted rgba(255,95,162,.7)}
+body.nocue .w.cue{border-bottom-color:transparent}
+.w.lit-n{animation:litn 1.6s ease-out}
+.w.lit-g{animation:litg .9s steps(2) 1,litn 1.4s ease-out}
+.w.lit-r{animation:litr 1.6s ease-out}
+@keyframes litn{0%{color:#fff;text-shadow:0 0 14px var(--acc),0 0 30px var(--acc)}100%{}}
+@keyframes litg{0%{text-shadow:3px 0 #ff3d8b,-3px 0 #29e3ff;transform:translateX(2px)}30%{transform:translateX(-2px) skewX(-8deg)}60%{text-shadow:-2px 0 #ff3d8b,2px 0 #29e3ff;transform:none}100%{text-shadow:none}}
+@keyframes litr{0%{color:#ff8aa5;text-shadow:0 0 16px #ff1e50}100%{}}
+.w{display:inline;position:relative}
+.note-tag{position:absolute;left:-4.4rem;top:.35em;font-family:var(--f-ui);font-size:12px;line-height:1;padding:5px 6px;border-radius:3px;border:1px solid var(--acc);background:rgba(6,7,10,.8);color:var(--acc);cursor:pointer;white-space:nowrap}
+.note-tag:hover{background:var(--acc);color:var(--ink)}
+@media (max-width:900px){.note-tag{position:static;display:inline-block;margin-right:8px;vertical-align:2px}}
+.bm-flag{position:absolute;right:-2.2rem;top:.3em;width:14px;height:18px;background:var(--acc2);clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);opacity:.85}
+@media (max-width:760px){.bm-flag{right:-14px}}
+.chap-end{font-family:var(--f-ui);display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-top:8vh;color:var(--dim);font-size:14px}
+.mark{position:fixed;z-index:2;top:var(--line);left:max(2px,calc(50% - 20.5rem));width:14px;height:1px;background:var(--acc);pointer-events:none;box-shadow:0 0 8px var(--acc)}
+body[data-mode="burst"] .mark,body[data-mode="burst"] #reader{display:none}
+@media (max-width:600px){.mark{width:8px}}
+</style>
+<main id="reader" aria-live="off"><div class="col" id="col"></div></main>
+<div class="mark" aria-hidden="true"></div>
+
+<style>
+#burst{position:fixed;inset:0;z-index:3;display:none;place-items:center;padding:20vh 7vw}
+body[data-mode="burst"] #burst{display:grid}
+#burst .ph{font-family:var(--f-body);font-size:clamp(26px,1.2rem + 2.6vw,52px);line-height:1.3;text-align:center;max-width:22em;text-wrap:balance;text-shadow:0 2px 20px #000;animation:ph .35s ease-out}
+body.jacked #burst .ph{font-family:var(--f-mono);color:#d9ffe9}
+#burst .ctx{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 120px);left:0;right:0;text-align:center;font-family:var(--f-ui);font-size:13px;color:var(--dim)}
+@keyframes ph{from{opacity:0;filter:blur(4px);transform:translateY(6px)}}
+</style>
+<section id="burst" aria-live="polite"><div class="ph" id="ph"></div><div class="ctx" id="ph-ctx"></div></section>
+
+<style>
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px;
+ padding:34px max(14px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 12px) max(14px,env(safe-area-inset-left,0px));
+ background:linear-gradient(rgba(6,7,10,0),rgba(6,7,10,.92) 55%);pointer-events:none}
+.dock>*{pointer-events:auto}
+.grp{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sel{font-family:var(--f-ui);font-size:14px;min-height:40px;max-width:min(22rem,80vw);padding:0 30px 0 12px;border-radius:4px;border:1px solid var(--hair);background:var(--glass2);appearance:none;-webkit-appearance:none;cursor:pointer;
+ background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+.sel option{background:#111;color:#eee}
+.play{width:46px;height:46px;border-radius:50%;border:0;background:var(--acc);color:var(--ink);display:grid;place-items:center;cursor:pointer;box-shadow:0 0 18px color-mix(in srgb,var(--acc) 55%,transparent)}
+.play svg{width:15px;height:15px}
+.ib{width:40px;height:40px;border-radius:4px;border:1px solid var(--hair);background:var(--glass2);display:grid;place-items:center;cursor:pointer}
+.ib svg{width:14px;height:14px}.ib:hover{border-color:var(--acc)}
+.seg{display:flex;border:1px solid var(--hair);border-radius:4px;overflow:hidden;background:var(--glass2)}
+.seg button{font-family:var(--f-ui);font-size:13px;min-height:38px;padding:0 12px;border:0;background:none;color:var(--dim);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--paper);color:var(--ink)}
+.rng{display:flex;align-items:center;gap:8px;font-family:var(--f-ui);font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.rng input{width:6.5rem;accent-color:var(--acc)}.rng output{min-width:4.8em;color:var(--paper)}
+.snd{font-family:var(--f-ui);font-size:14px;min-height:40px;padding:0 14px;border-radius:4px;border:1px solid var(--acc2);background:rgba(255,61,139,.14);color:#ffc0d8;cursor:pointer;display:flex;align-items:center;gap:8px}
+.snd[aria-pressed="true"]{border-color:var(--hair);background:var(--glass2);color:var(--paper)}
+.snd .eq{display:flex;gap:2px;align-items:flex-end;height:12px}.snd .eq i{width:2px;height:3px;background:currentColor}
+.snd[aria-pressed="true"] .eq i{animation:eq 1s ease-in-out infinite}.snd .eq i:nth-child(2){animation-delay:-.35s}.snd .eq i:nth-child(3){animation-delay:-.7s}
+@keyframes eq{50%{height:12px}}
+.kb{display:none}body[data-mode="burst"] .kb{display:grid}
+@media (max-width:700px){.dock{justify-content:center;gap:8px;padding-top:24px}.grp{gap:6px}.rng input{width:4.2rem}.rng output{min-width:0}.rng .pl,#snd-l,#vol-w{display:none}.grp.chapg{width:100%;justify-content:center}.sel{width:100%;max-width:none;min-height:38px}.snd{padding:0 12px}.play{width:42px;height:42px}.seg button{padding:0 10px}}
+</style>
+<footer class="dock">
+ <div class="grp chapg"><label for="chap" class="vh">Chapter</label><select id="chap" class="sel"></select></div>
+ <div class="grp">
+  <div class="seg" role="group" aria-label="Reading mode"><button type="button" data-mode="scroll" aria-pressed="true">Scroll</button><button type="button" data-mode="burst" aria-pressed="false">Burst</button></div>
+  <button class="ib kb" id="k-back" type="button" aria-label="Previous phrase"><svg viewBox="0 0 12 12"><path d="M8 1 3 6l5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  <button class="play" id="play" type="button" aria-label="Play"><svg viewBox="0 0 14 14" id="play-ico"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg></button>
+  <button class="ib kb" id="k-fwd" type="button" aria-label="Next phrase"><svg viewBox="0 0 12 12"><path d="m4 1 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  <label class="rng" for="wpm"><span class="pl">Pace</span> <input type="range" id="wpm" min="120" max="480" step="10" value="230"><output id="wpm-out">230 wpm</output></label>
+ </div>
+ <div class="grp">
+  <button class="ib" id="bm-add" type="button" aria-label="Bookmark this spot" title="Bookmark this spot (B)"><svg viewBox="0 0 12 14"><path d="M2 1h8v12l-4-3-4 3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+  <button class="snd" id="snd" type="button" aria-pressed="false" title="Sound"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="snd-l">Turn on sound</span></button>
+  <label class="rng" for="vol" id="vol-w" hidden><span class="vh">Volume</span><input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></label>
+ </div>
+</footer>
+
+<style>
+.side{position:fixed;top:0;right:0;bottom:0;z-index:30;width:min(27rem,100vw);background:var(--glass2);border-left:1px solid var(--hair);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+ display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 16px) max(18px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) 18px;animation:slide .25s ease-out}
+@keyframes slide{from{transform:translateX(30px);opacity:0}}
+@media (min-width:761px){.side{top:calc(env(safe-area-inset-top,0px) + 62px);padding-top:16px;border-top:1px solid var(--hair);border-top-left-radius:6px}}
+.side-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.side h3{font-family:var(--f-ui);font-weight:600;font-size:24px;margin:0}
+.side .sub{color:var(--dim);font-size:14px;margin:0 0 12px}
+.side .body{overflow-y:auto;flex:1;margin-right:-8px;padding-right:8px;overscroll-behavior:contain}
+.inp{width:100%;min-height:44px;font-size:16px;padding:0 12px;border-radius:4px;border:1px solid var(--hair);background:rgba(0,0,0,.35);margin-bottom:10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chips button{font-family:var(--f-ui);font-size:13px;min-height:34px;padding:0 11px;border-radius:999px;border:1px solid var(--hair);background:none;color:var(--dim);cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--ink)}
+.tg{display:flex;align-items:center;gap:10px;font-family:var(--f-ui);font-size:14px;margin:8px 0;min-height:32px;cursor:pointer}
+.tg input{width:18px;height:18px;accent-color:var(--acc)}
+.it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--hair);background:none;padding:12px 2px;cursor:pointer}
+.it:hover .nm{color:var(--acc)}
+.it .nm{font-family:var(--f-ui);font-weight:600;font-size:16px;display:flex;justify-content:space-between;gap:10px}
+.it .nm small{font-weight:400;color:var(--dim);font-size:12px;white-space:nowrap}
+.it .tx{color:var(--dim);font-size:14px;line-height:1.45;margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.it.locked .nm{color:var(--dim)}
+.empty{color:var(--dim);font-size:15px;padding:18px 0}
+.bm{display:flex;gap:8px;align-items:flex-start;border-bottom:1px solid var(--hair);padding:10px 0}
+.bm .it{border:0;padding:2px 0;flex:1}
+.bm textarea{width:100%;min-height:44px;font-size:15px;border-radius:4px;border:1px solid var(--hair);background:rgba(0,0,0,.3);padding:8px;margin-top:6px;resize:vertical}
+.lib{display:block;border:1px dashed var(--acc);border-radius:6px;padding:20px;text-align:center;margin-bottom:14px;cursor:pointer}
+.lib b{font-family:var(--f-ui);font-size:17px;display:block;margin-bottom:4px}
+.lib span{color:var(--dim);font-size:14px}
+.bar2{height:4px;background:var(--hair);border-radius:2px;overflow:hidden;margin-top:12px}.bar2 i{display:block;height:100%;width:0;background:var(--acc)}
+#card .note-c h4{font-family:var(--f-ui);font-size:13px;font-weight:500;color:var(--acc);margin:12px 0 2px;padding:0}
+.note-c p{margin:0;font-size:15px;line-height:1.5}
+</style>
+<aside class="side" id="side" hidden aria-label="Panel"><div class="side-h"><h3 id="side-t"></h3><button class="ib" id="side-x" type="button" aria-label="Close panel"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6"/></svg></button></div><div id="side-b" class="body"></div></aside>
+<input type="file" id="file" accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" hidden>
+
+<style>
+#card{position:fixed;z-index:40;width:min(23rem,calc(100vw - 24px));background:var(--glass2);border:1px solid var(--acc);border-radius:6px;padding:16px 18px 14px;box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.4);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+#card .k{font-family:var(--f-ui);font-size:13px;color:var(--acc);margin:0 0 2px}
+#card h4{font-family:var(--f-ui);font-weight:600;font-size:22px;line-height:1.1;margin:0 0 8px;padding-right:30px}
+#card p{margin:0 0 10px;font-size:15px;line-height:1.5}
+#card .facts{margin:0 0 10px;padding:0;list-style:none;border-left:2px solid var(--acc2)}
+#card .facts li{font-size:14px;line-height:1.45;padding:3px 0 3px 10px;color:var(--paper)}
+#card .facts li.lk{color:var(--dim);font-style:italic}
+#card .rel{display:flex;gap:6px;flex-wrap:wrap}
+#card .rel button{font-family:var(--f-ui);font-size:12px;min-height:30px;padding:0 9px;border-radius:999px;border:1px solid var(--hair);background:none;cursor:pointer;color:var(--paper)}
+#card .rel button:hover{border-color:var(--acc)}
+#card .x{position:absolute;top:10px;right:10px}
+#card .gear{font-family:var(--f-mono);font-size:13px;color:var(--dim);margin:0 0 10px}
+@media (max-width:600px){#card{left:12px!important;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 120px)!important;top:auto!important;width:auto}}
+</style>
+<div id="card" hidden role="dialog" aria-label="Codex entry"><button class="ib x" id="card-x" type="button" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6"/></svg></button><div id="card-b"></div></div>
+
+<style>
+.ov{position:fixed;inset:0;z-index:35;background:rgba(4,5,8,.9);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) max(16px,env(safe-area-inset-left,0px));animation:fade .25s}
+@keyframes fade{from{opacity:0}}
+.ov-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.ov-h h3{font-family:var(--f-ui);font-weight:600;font-size:clamp(24px,3vw,34px);margin:0;margin-right:auto}
+.ov-h p{color:var(--dim);font-size:14px;margin:0;flex-basis:100%}
+.ov-b{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,22rem);gap:16px;min-height:0}
+@media (max-width:860px){.ov-b{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;overflow-y:auto}.fig{overflow:auto;min-height:0;height:min(62vh,470px)}.fig>svg{position:relative;width:780px;height:460px}}
+.fig{position:relative;min-height:320px;border:1px solid var(--hair);border-radius:6px;background:radial-gradient(circle at 50% 40%,rgba(41,227,255,.06),transparent 70%);overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.dos{border:1px solid var(--hair);border-radius:6px;padding:16px;overflow-y:auto;background:rgba(10,12,16,.6)}
+.dos h4{font-family:var(--f-ui);font-weight:600;font-size:24px;margin:0 0 2px}
+.dos .k{font-family:var(--f-ui);font-size:13px;color:var(--acc);margin:0 0 10px}
+.dos dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px;margin:0 0 12px}
+.dos dt{font-family:var(--f-ui);color:var(--dim)}.dos dd{margin:0}
+.dos p{font-size:15px;line-height:1.5;margin:0 0 10px}
+.dos ol{margin:0 0 12px;padding:0;list-style:none;border-left:2px solid var(--acc2)}
+.dos ol li{padding:4px 0 4px 12px;font-size:14px;line-height:1.45}
+.dos ol li .c{font-family:var(--f-ui);color:var(--acc);font-size:12px;display:block}
+.dos ol li.lk{color:var(--dim);font-style:italic}
+svg text{font-family:var(--f-ui)}
+.node{cursor:pointer}
+.node circle{transition:r .2s}
+.node:hover circle,.node.on circle{stroke:#fff}
+</style>
+<section class="ov" id="ov" hidden role="dialog" aria-modal="true"><div class="ov-h"><h3 id="ov-t"></h3><div id="ov-tools" class="chips" style="margin:0"></div><button class="ib" id="ov-x" type="button" aria-label="Close"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6"/></svg></button><p id="ov-s"></p></div><div class="ov-b"><div class="fig" id="ov-fig"><svg id="ov-svg"></svg></div><div class="dos" id="ov-side"></div></div></section>
+
+<style>
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 110px);transform:translateX(-50%);z-index:45;font-family:var(--f-ui);font-size:14px;background:var(--glass2);border:1px solid var(--acc);border-radius:4px;padding:10px 14px;max-width:90vw;animation:fade .2s}
+#drop{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(4,5,8,.85);font-family:var(--f-ui);font-size:28px;border:2px dashed var(--acc)}
+</style>
+<div class="toast" id="toast" hidden role="status"></div>
+<div id="drop" hidden>Drop the book to open it</div>
+
+<script src="lig.js"></script>
+<script src="data.js"></script>
+<script src="audio.js"></script>
+<script src="scenes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
