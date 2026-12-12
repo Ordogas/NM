@@ -939,10 +939,17 @@
       if (bar) bar.style.width = Math.round(v * 100) + "%";
     };
     try {
-      const buf = await file.arrayBuffer();
+      const buf = file.arrayBuffer ? await file.arrayBuffer() : await new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.onerror = () => rej(fr.error || new Error("Could not read the file"));
+        fr.readAsArrayBuffer(file);
+      });
       let raw;
-      if (ext === "pdf") raw = await readPDF(buf, prog);
-      else if (ext === "epub") raw = await readEPUB(buf, prog);
+      const head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 4)));
+      const kind = head.indexOf("%PDF") === 0 ? "pdf" : head.indexOf("PK") === 0 ? "epub" : ext;
+      if (kind === "pdf") raw = await readPDF(buf, prog);
+      else if (kind === "epub") raw = await readEPUB(buf, prog);
       else {
         const txt = new TextDecoder().decode(buf);
         let paras = txt.split(/\r?\n\s*\r?\n/).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
