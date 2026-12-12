@@ -276,7 +276,7 @@ svg text{font-family:var(--f-ui)}
 <div id="drop" hidden>Drop the book to open it</div>
 
 <div id="errbox" style="display:none;position:fixed;left:10px;right:10px;bottom:10px;z-index:99;background:#300;color:#fdd;border:1px solid #f66;padding:10px;font:13px/1.4 monospace;white-space:pre-wrap"></div>
-<script>window.onerror=function(m,s,l,c){var b=document.getElementById("errbox");b.style.display="block";b.textContent+="Reader error: "+m+"\n"+String(s||"").split("/").pop()+" line "+l+":"+c+"\n";};</script>
+<script>window.onerror=function(m,s,l,c){var b=document.getElementById("errbox");b.style.display="block";b.textContent+="Reader error: "+m+"\n"+String(s||"").split("/").pop()+" line "+l+":"+c+"\n";};window.addEventListener("unhandledrejection",function(e){var b=document.getElementById("errbox");b.style.display="block";b.textContent+="Reader error: "+((e.reason&&(e.reason.message||e.reason.code))||e.reason)+"\n";});</script>
 <script>if(!Element.prototype.closest){Element.prototype.closest=function(s){var e=this;while(e&&e.nodeType===1){if(e.matches?e.matches(s):e.webkitMatchesSelector(s))return e;e=e.parentElement}return null}}</script>
 <script src="lig.js"></script>
 <script src="data.js"></script>

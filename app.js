@@ -13,8 +13,15 @@
       if ([...document.scripts].some((s2) => s2.src === src)) return res();
       const s = document.createElement("script");
       s.src = src;
-      s.onload = res;
-      s.onerror = () => rej(new Error("Could not load " + src));
+      const tm = setTimeout(() => rej(new Error("Timed out loading " + src.split("/").slice(-2).join("/"))), 25e3);
+      s.onload = () => {
+        clearTimeout(tm);
+        res();
+      };
+      s.onerror = () => {
+        clearTimeout(tm);
+        rej(new Error("Could not load " + src.split("/").slice(-2).join("/")));
+      };
       document.head.appendChild(s);
     });
   }, repairLig2 = function(t) {
@@ -373,10 +380,10 @@
     const i = Math.max(0, p);
     const pxw = (S.hs[i] || 30) / (S.words[i] || 10);
     acc += dt * (S.set.wpm / 60) * pxw;
-    const step = Math.floor(acc);
-    if (step >= 1) {
-      acc -= step;
-      scrollBy(0, step);
+    const step2 = Math.floor(acc);
+    if (step2 >= 1) {
+      acc -= step2;
+      scrollBy(0, step2);
     }
     if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) {
       if (S.ch < S.book.chapters.length - 1) {
@@ -526,7 +533,7 @@
     $$(".tools .btn").forEach((b) => b.classList.remove("hot"));
   }, showOpen2 = function(parsing) {
     const lib = LS.get("dc:lib", []);
-    side2("open", "Library", `<label class="lib" for="file"><b>${parsing ? "Reading your book\u2026" : "Open a book"}</b><span>${parsing ? "Pulling text, repairing broken ligatures, finding chapters." : "PDF, EPUB or TXT. Drop it anywhere on the page."}</span>${parsing ? '<div class="bar2"><i id="parse-bar"></i></div>' : ""}</label>
+    side2("open", "Library", `<label class="lib" for="file"><b>${parsing ? "Reading your book\u2026" : "Open a book"}</b><span>${parsing ? "Pulling text, repairing broken ligatures, finding chapters." : "PDF, EPUB or TXT. Drop it anywhere on the page."}</span>${parsing ? '<div class="bar2"><i id="parse-bar"></i></div><span id="parse-step" style="display:block;margin-top:8px;font-size:13px">Starting\u2026</span>' : ""}</label>
  <p class="sub">The file is read in this browser and kept here for next time. Nothing is uploaded; only your place, bookmarks and notes sync${Cloud.ready ? " to your Claude account" : " when you are signed in to Claude"}.</p>
  ${lib.map((x) => `<div class="bm"><button class="it" type="button" data-book="${esc(x.id)}"><span class="nm">${esc(x.title)}<small>${x.ch} ch</small></span><span class="tx">${esc(x.author || "")} \xB7 ${Number(x.words).toLocaleString()} words</span></button><button class="ib" type="button" data-rm="${esc(x.id)}" aria-label="Remove ${esc(x.title)}"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6"/></svg></button></div>`).join("")}
  <div class="bm"><button class="it" type="button" data-book="sample"><span class="nm">Sample scenes<small>4 scenes</small></span><span class="tx">Original scenes written for this reader</span></button></div>
@@ -804,7 +811,8 @@
       t.oncomplete = () => res(r && r.result);
       t.onerror = () => rej(t.error);
     }));
-    return { put: (k, v) => tx("readwrite", (s) => s.put(v, k)).catch(() => null), get: (k) => tx("readonly", (s) => s.get(k)).catch(() => null), del: (k) => tx("readwrite", (s) => s.delete(k)).catch(() => null) };
+    const to = (p) => Promise.race([p, new Promise((res) => setTimeout(() => res(null), 4e3))]).catch(() => null);
+    return { put: (k, v) => to(tx("readwrite", (s) => s.put(v, k))), get: (k) => to(tx("readonly", (s) => s.get(k))), del: (k) => to(tx("readwrite", (s) => s.delete(k))) };
   })();
   const storyCh = (ch, frac) => {
     const b = S.book;
@@ -883,7 +891,9 @@
     return { title: (meta.Title || "").trim(), author: (meta.Author || "").trim(), paras, source: "pdf" };
   }
   async function readEPUB(buf, onp) {
+    step("Loading the EPUB tools\u2026");
     await loadScript2("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+    step("Unpacking the EPUB\u2026");
     const zip = await JSZip.loadAsync(buf), P = new DOMParser();
     const cont = await zip.file("META-INF/container.xml").async("text");
     const opfPath = /full-path="([^"]+)"/.exec(cont)[1], base = opfPath.includes("/") ? opfPath.replace(/[^/]+$/, "") : "";
@@ -927,9 +937,14 @@
       });
       if (ch.paras.length) chapters.push(ch);
       if (onp) onp(i / spine.length * 0.9);
+      step(`Reading section ${i + 1} of ${spine.length}\u2026`);
     }
     return { title: g("title"), author: g("creator"), chapters, source: "epub" };
   }
+  const step = (t) => {
+    const e = $("#parse-step");
+    if (e) e.textContent = t;
+  };
   async function openFile(file, drive) {
     if (!file) return;
     const name = file.name || "book", ext = name.split(".").pop().toLowerCase();
@@ -939,6 +954,7 @@
       if (bar) bar.style.width = Math.round(v * 100) + "%";
     };
     try {
+      step("Reading the file\u2026");
       const buf = file.arrayBuffer ? await file.arrayBuffer() : await new Promise((res, rej) => {
         const fr = new FileReader();
         fr.onload = () => res(fr.result);
@@ -948,6 +964,7 @@
       let raw;
       const head = String.fromCharCode.apply(null, new Uint8Array(buf.slice(0, 4)));
       const kind = head.indexOf("%PDF") === 0 ? "pdf" : head.indexOf("PK") === 0 ? "epub" : ext;
+      step("Opening it as " + (kind || "text").toUpperCase() + "\u2026");
       if (kind === "pdf") raw = await readPDF(buf, prog);
       else if (kind === "epub") raw = await readEPUB(buf, prog);
       else {
@@ -966,8 +983,9 @@
         book.driveId = drive.id;
         book.driveName = drive.title;
       }
+      step("Saving for next time\u2026");
       prog(1);
-      await IDB.put(book.id, book);
+      IDB.put(book.id, book);
       const lib = LS.get("dc:lib", []).filter((x) => x.id !== book.id);
       lib.unshift({ id: book.id, title: book.title, author: book.author, words: book.words, ch: book.chapters.length, driveId: book.driveId || null });
       LS.set("dc:lib", lib.slice(0, 12));
@@ -1445,8 +1463,15 @@
     }
   });
   $("#file").addEventListener("change", (ev) => {
-    openFile(ev.target.files[0]);
-    ev.target.value = "";
+    const f = ev.target.files && ev.target.files[0];
+    if (!f) {
+      toast("No file came through from the picker. Try saving the book to On My iPad first.", 6e3);
+      return;
+    }
+    openFile(f);
+    setTimeout(() => {
+      ev.target.value = "";
+    }, 0);
   });
   $("#chap").addEventListener("change", (ev) => renderChapter2(+ev.target.value));
   $("#play").onclick = () => S.playing ? stop2() : play2();
