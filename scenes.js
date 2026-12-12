@@ -22,8 +22,8 @@ const Backdrop = (() => {
   let ctx = cv.getContext("2d");
   let W = 0, H = 0, S = 1, cur = "title", prev = null, mix = 1, last = 0, fx = [], rnd = mulberry(7), staticTile, reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cache = {};
-  const LITE = !window.ResizeObserver || (navigator.hardwareConcurrency || 4) < 3;
-  let skip = 0;
+  const lite = () => !!window.DC_LITE;
+  let lastDraw = 0;
   function mulberry(a) {
     return () => {
       a |= 0;
@@ -40,7 +40,7 @@ const Backdrop = (() => {
     return c;
   }
   function resize() {
-    S = Math.min(window.devicePixelRatio || 1, LITE ? 0.6 : 1.25);
+    S = Math.min(window.devicePixelRatio || 1, lite() ? 0.5 : 1.25);
     W = Math.round(innerWidth * S);
     H = Math.round(innerHeight * S);
     cv.width = W;
@@ -124,7 +124,7 @@ const Backdrop = (() => {
     ctx.strokeStyle = "rgba(190,210,255,.35)";
     ctx.lineWidth = S;
     ctx.beginPath();
-    for (const d of drops) {
+    for (const d of lite() ? drops.slice(0, 60) : drops) {
       d.y += d.v * 0.012 * (reduce ? 0.2 : 1);
       if (d.y > 1.05) {
         d.y = -0.05;
@@ -311,7 +311,7 @@ const Backdrop = (() => {
       if (Math.sin(t * 2 + i * 1.7) > 0) {
         ctx.fillStyle = c;
         ctx.shadowColor = c;
-        ctx.shadowBlur = 10 * S;
+        ctx.shadowBlur = lite() ? 0 : 10 * S;
         ctx.fillRect(x * W, y * H, 3 * S, 3 * S);
         ctx.shadowBlur = 0;
       }
@@ -383,7 +383,7 @@ const Backdrop = (() => {
       ctx.globalAlpha = a2;
       ctx.strokeStyle = o.c;
       ctx.shadowColor = o.c;
-      ctx.shadowBlur = 8 * S;
+      ctx.shadowBlur = lite() ? 0 : 8 * S;
       ctx.lineWidth = Math.max(1, 3 / z * S * 3);
       ctx.fillStyle = "rgba(0,30,20,.55)";
       if (o.kind === "pyr") {
@@ -514,9 +514,20 @@ const Backdrop = (() => {
   }
   function frame(ms) {
     const t = ms / 1e3, dt = Math.min(0.1, t - (last || t));
-    if (document.hidden || reduce && last && t - last < 0.25 || LITE && (skip = (skip + 1) % 3) !== 0) {
+    if (document.hidden || reduce && last && t - last < 0.25) {
       requestAnimationFrame(frame);
       return;
+    }
+    if (lite()) {
+      if (t - lastDraw < 0.5 && !prev && !fx.length) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      lastDraw = t;
+      if (prev) {
+        prev = null;
+        mix = 1;
+      }
     }
     last = t;
     if (prev) {
@@ -535,6 +546,7 @@ const Backdrop = (() => {
     requestAnimationFrame(frame);
   }
   addEventListener("resize", resize);
+  addEventListener("dc-lite", resize);
   resize();
   requestAnimationFrame(frame);
   return {
@@ -548,7 +560,7 @@ const Backdrop = (() => {
       return cur;
     },
     fx(k) {
-      if (!k) return;
+      if (!k || lite()) return;
       if (k === "shake") {
         document.body.classList.remove("shake");
         void document.body.offsetWidth;

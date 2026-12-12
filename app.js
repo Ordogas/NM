@@ -596,7 +596,7 @@
   let lastFx = 0;
   function react(el, cue) {
     const fx = CUE_FX[cue] || { w: "n" };
-    if (el && S.set.fx) {
+    if (el && S.set.fx && !window.DC_LITE) {
       el.classList.remove("lit-n", "lit-g", "lit-r");
       void el.offsetWidth;
       el.classList.add("lit-" + fx.w);
@@ -932,7 +932,7 @@
   }
   function showSettings() {
     const T = (k, l) => `<label class="tg"><input type="checkbox" data-set="${k}"${S.set[k] ? " checked" : ""}> ${l}</label>`;
-    side("set", "Settings", `${T("jack", "Jack-in mode: switch to cyberspace when Case jacks in")}${T("fx", "Visual reactions: glitches, flashes, simstim tint")}${T("cues", "Word sounds (with sound on)")}${T("lore", "Underline codex words")}${T("cueline", "Underline words that react")}${T("spoil", "Show spoilers in codex and dossiers")}
+    side("set", "Settings", `${T("jack", "Jack-in mode: switch to cyberspace when Case jacks in")}${T("fx", "Visual reactions: glitches, flashes, simstim tint")}${T("cues", "Word sounds (with sound on)")}${T("lore", "Underline codex words")}${T("cueline", "Underline words that react")}${T("spoil", "Show spoilers in codex and dossiers")}<label class="tg"><input type="checkbox" data-lite${window.DC_LITE ? " checked" : ""}> Lite mode for older devices: still backgrounds, no blur or glow</label>
  <label class="rng" style="margin:14px 0" for="tsize">Text size <input id="tsize" type="range" min="0.85" max="1.3" step="0.05" value="${S.set.size}"></label>
  <p class="sub" style="margin-top:20px">Keys: Space play or pause \xB7 \u2190 \u2192 phrase in Burst \xB7 B bookmark \xB7 C codex \xB7 D dossiers \xB7 M map \xB7 Esc close</p>
  <button class="btn" type="button" data-act="reset">Forget my progress in this book</button>`);
@@ -1478,6 +1478,16 @@
         S.curScene = "";
         setScene(Math.max(0, S.active));
       }
+    }
+    if ("lite" in t.dataset) {
+      window.DC_LITE = t.checked;
+      try {
+        localStorage.setItem("dc:lite", t.checked ? "1" : "0");
+      } catch (e) {
+      }
+      document.documentElement.classList.toggle("lite", t.checked);
+      dispatchEvent(new Event("dc-lite"));
+      measure();
     }
     if (t.id === "tsize") {
       S.set.size = +t.value;

@@ -22,7 +22,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html.lite *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.lite .scan,html.lite .jackfx{display:none}
+html.lite .loc .dot,html.lite body.stim-on .stim,html.lite .snd .eq i{animation:none!important}
+html.lite #reader p.t{text-shadow:none!important;transition:none}
+html.lite .scrim{background:rgba(6,7,10,.72)!important}
+html.lite .btn,html.lite .side,html.lite #card,html.lite .ov{background:#0f1218}
+html.lite .cover h1{text-shadow:none}
 </style>
+<script>(function(){var v=null;try{v=localStorage.getItem('dc:lite')}catch(e){}var auto=!window.ResizeObserver||(navigator.hardwareConcurrency||4)<3;window.DC_LITE=v==='1'?true:v==='0'?false:auto;if(window.DC_LITE)document.documentElement.className+=' lite';})();</script>
 </head>
 <body data-mode="scroll" data-scene="title">
 
